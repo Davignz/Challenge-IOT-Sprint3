@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="UTF-8" />
+    <title>Dashboard Mottu - Estacionamento Inteligente</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+      body {
+        font-family: "Segoe UI", sans-serif;
+        background: #1e1e2f;
+        color: white;
+        margin: 0;
+        padding: 0;
+      }
+
+      header {
+        background: linear-gradient(90deg, #00af30, #008f26);
+        padding: 20px;
+        text-align: center;
+        color: white;
+      }
+
+      header h1 {
+        margin: 0;
+        font-size: 2em;
+      }
+
+      header p {
+        margin-top: 5px;
+        font-size: 1.1em;
+      }
+
+      .container {
+        padding: 20px;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 20px;
+      }
+
+      .card {
+        background: #2c2c3e;
+        border-radius: 10px;
+        padding: 20px;
+        flex: 1;
+        min-width: 300px;
+      }
+
+      .card h2 {
+        margin-top: 0;
+        font-size: 1.5em;
+      }
+
+      table {
+        border-collapse: collapse;
+        width: 100%;
+        margin-top: 10px;
+      }
+
+      th,
+      td {
+        border: 1px solid #444;
+        padding: 8px;
+        text-align: left;
+      }
+
+      th {
+        background-color: #333;
+      }
+
+      tr:nth-child(even) {
+        background-color: #2a2a3a;
+      }
+
+      .status {
+        font-weight: bold;
+        padding: 3px 6px;
+        border-radius: 4px;
+      }
+
+      .entrando {
+        background: #28a745;
+        color: white;
+      }
+      .estacionado {
+        background: #ffc107;
+        color: black;
+      }
+      .saindo {
+        background: #dc3545;
+        color: white;
+      }
+
+      canvas {
+        background: white;
+        border-radius: 10px;
+      }
+
+      footer {
+        text-align: center;
+        padding: 10px;
+        background: #111;
+        color: #888;
+        margin-top: 20px;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>Dashboard Mottu</h1>
+      <p>Monitoramento Inteligente de Estacionamento de Motos</p>
+    </header>
+
+    <div class="container">
+      <div class="card">
+        <h2>Status das Motos</h2>
+        <canvas id="motosChart" width="400" height="300"></canvas>
+      </div>
+
+      <div class="card">
+        <h2>Confiança do Reconhecimento</h2>
+        <canvas id="confChart" width="400" height="300"></canvas>
+      </div>
+
+      <div class="card" style="flex-basis: 100%">
+        <h2>Log de Leituras em Tempo Real</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>Placa</th>
+              <th>Vaga</th>
+              <th>Status</th>
+              <th>Confiança</th>
+              <th>Hora</th>
+            </tr>
+          </thead>
+          <tbody id="readingsTable"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <footer>© 2025 Mottu - Sistema de Monitoramento Inteligente</footer>
+
+    <script>
+      let motosChart, confChart;
+
+      async function fetchReadings() {
+        try {
+          const res = await fetch("/readings");
+          const data = await res.json();
+
+          const tbody = document.getElementById("readingsTable");
+          tbody.innerHTML = "";
+
+          let statusCounts = { entrando: 0, estacionado: 0, saindo: 0 };
+          let confValues = [];
+
+          data.forEach((r) => {
+            if (r.sensor_type === "parking_tracker") {
+              const val = r.value;
+              const row = document.createElement("tr");
+
+              row.innerHTML = `
+                        <td>${val.plate_number}</td>
+                        <td>${val.location}</td>
+                        <td class="status ${val.status}">${val.status}</td>
+                        <td>${val.confidence}</td>
+                        <td>${new Date(
+                          r.timestamp * 1000
+                        ).toLocaleTimeString()}</td>
+                    `;
+              tbody.appendChild(row);
+
+              statusCounts[val.status] = (statusCounts[val.status] || 0) + 1;
+              confValues.push(val.confidence);
+            }
+          });
+
+          updateMotosChart(statusCounts);
+          updateConfChart(confValues);
+        } catch (err) {
+          console.error("Erro ao buscar leituras:", err);
+        }
+      }
+
+      function createMotosChart() {
+        const ctx = document.getElementById("motosChart").getContext("2d");
+        motosChart = new Chart(ctx, {
+          type: "bar",
+          data: {
+            labels: ["Entrando", "Estacionado", "Saindo"],
+            datasets: [
+              {
+                label: "Quantidade de Motos",
+                data: [0, 0, 0],
+                backgroundColor: ["#28a745", "#ffc107", "#dc3545"],
+              },
+            ],
+          },
+          options: {
+            responsive: true,
+            plugins: {
+              legend: { display: false },
+              title: { display: true, text: "Status das Motos" },
+            },
+          },
+        });
+      }
+
+      function updateMotosChart(statusCounts) {
+        motosChart.data.datasets[0].data = [
+          statusCounts.entrando || 0,
+          statusCounts.estacionado || 0,
+          statusCounts.saindo || 0,
+        ];
+        motosChart.update();
+      }
+
+      function createConfChart() {
+        const ctx = document.getElementById("confChart").getContext("2d");
+        confChart = new Chart(ctx, {
+          type: "line",
+          data: {
+            labels: [],
+            datasets: [
+              {
+                label: "Confiança Média",
+                data: [],
+                borderColor: "blue",
+                backgroundColor: "rgba(0,123,255,0.2)",
+                tension: 0.4,
+              },
+            ],
+          },
+          options: {
+            responsive: true,
+            plugins: {
+              title: { display: true, text: "Confiança do Reconhecimento" },
+            },
+            scales: {
+              y: { min: 0, max: 1 },
+            },
+          },
+        });
+      }
+
+      function updateConfChart(confValues) {
+        if (confValues.length > 0) {
+          const avgConf =
+            confValues.reduce((a, b) => a + b, 0) / confValues.length;
+          confChart.data.labels.push(new Date().toLocaleTimeString());
+          confChart.data.datasets[0].data.push(avgConf);
+          if (confChart.data.labels.length > 20) {
+            confChart.data.labels.shift();
+            confChart.data.datasets[0].data.shift();
+          }
+          confChart.update();
+        }
+      }
+
+      createMotosChart();
+      createConfChart();
+
+      fetchReadings();
+      setInterval(fetchReadings, 3000);
+    </script>
+  </body>
+</html>
