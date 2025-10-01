@@ -33,7 +33,7 @@ O sistema utiliza **FastAPI**, **MQTT** e **SQLite** para coletar e exibir dados
 2. Instalar dependências:
    ```bash
    pip install fastapi uvicorn paho-mqtt
-3. Instalar dependências:
+3. Rodar o servidor FastAPI:
    ```bash
    uvicorn main:app --reload
 4. Abrir navegador no endereço:
